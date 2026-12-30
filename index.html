@@ -1,0 +1,332 @@
+html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ладомер — Аудит баланса жизни</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    :root {
+      --bg-color: #F4F0E8;
+      --text-color: #292B2B;
+      --accent-color: #B94737;
+      --secondary-color: #C8B18C;
+      --card-bg: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      padding: 16px 16px 90px 16px;
+      line-height: 1.4;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    .header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: var(--text-color);
+    }
+
+    .header p {
+      font-size: 13px;
+      opacity: 0.8;
+      margin-top: 4px;
+    }
+
+    .canvas-container {
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 4px 12px rgba(41, 43, 43, 0.06);
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      border: 1px solid rgba(200, 177, 140, 0.4);
+    }
+
+    canvas {
+      width: 100%;
+      max-width: 320px;
+      height: auto;
+      display: block;
+    }
+
+    .metrics {
+      display: flex;
+      justify-content: space-around;
+      width: 100%;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(200, 177, 140, 0.3);
+      text-align: center;
+    }
+
+    .metric-item span {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      opacity: 0.7;
+    }
+
+    .metric-item strong {
+      font-size: 18px;
+      color: var(--accent-color);
+    }
+
+    .sliders-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slider-card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 12px 14px;
+      border: 1px solid rgba(200, 177, 140, 0.35);
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .slider-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .slider-val {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent-color);
+      min-width: 24px;
+      text-align: right;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-color);
+      height: 6px;
+      background: #E5DEC9;
+      border-radius: 4px;
+      outline: none;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--bg-color);
+      padding: 12px 16px;
+      border-top: 1px solid rgba(200, 177, 140, 0.5);
+      z-index: 100;
+    }
+
+    .btn-submit {
+      width: 100%;
+      background-color: var(--accent-color);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(185, 71, 55, 0.25);
+    }
+
+    .btn-submit:active {
+      transform: scale(0.99);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>Ладомер</h1>
+    <p>Оцените каждую сферу от 1 до 10 по внутреннему ощущению</p>
+  </div>
+
+  <div class="canvas-container">
+    <canvas id="wheelCanvas" width="640" height="640"></canvas>
+    <div class="metrics">
+      <div class="metric-item">
+        <span>Средний балл</span>
+        <strong id="avgScore">5.0</strong>
+      </div>
+      <div class="metric-item">
+        <span>Индекс Лада (мера)</span>
+        <strong id="harmonyScore">100%</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="sliders-list" id="slidersContainer"></div>
+
+  <div class="bottom-bar">
+    <button class="btn-submit" onclick="finishAudit()">Завершить и получить PDF-гайд</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    tg.setHeaderColor('#F4F0E8');
+    tg.setBackgroundColor('#F4F0E8');
+
+    const sectors = [
+      { name: "Здравие и телесность", short: "Здравие", val: 5 },
+      { name: "Ближний круг и род", short: "Ближний круг", val: 5 },
+      { name: "Общество и связи", short: "Общество", val: 5 },
+      { name: "Дело и мастерство", short: "Дело", val: 5 },
+      { name: "Достаток и мера", short: "Достаток", val: 5 },
+      { name: "Смысл и созидание", short: "Смысл", val: 5 },
+      { name: "Познание и рост", short: "Познание", val: 5 },
+      { name: "Впечатления и полнота", short: "Впечатления", val: 5 }
+    ];
+
+    const canvas = document.getElementById('wheelCanvas');
+    const ctx = canvas.getContext('2d');
+    const slidersContainer = document.getElementById('slidersContainer');
+
+    function renderSliders() {
+      slidersContainer.innerHTML = '';
+      sectors.forEach((sec, idx) => {
+        const card = document.createElement('div');
+        card.className = 'slider-card';
+        card.innerHTML = `
+          <div class="slider-top">
+            <span class="slider-title">${idx + 1}. ${sec.name}</span>
+            <span class="slider-val" id="val-${idx}">${sec.val}</span>
+          </div>
+          <input type="range" min="1" max="10" value="${sec.val}" oninput="updateSector(${idx}, this.value)">
+        `;
+        slidersContainer.appendChild(card);
+      });
+    }
+
+    function updateSector(index, value) {
+      sectors[index].val = parseInt(value, 10);
+      document.getElementById(`val-${index}`).innerText = value;
+      if (tg.HapticFeedback) {
+        tg.HapticFeedback.selectionChanged();
+      }
+      drawWheel();
+      updateMetrics();
+    }
+
+    function updateMetrics() {
+      const sum = sectors.reduce((acc, s) => acc + s.val, 0);
+      const avg = sum / sectors.length;
+      const variance = sectors.reduce((acc, s) => acc + Math.pow(s.val - avg, 2), 0) / sectors.length;
+      const stdDev = Math.sqrt(variance);
+      const harmony = Math.max(0, Math.round(100 - (stdDev / 4.5) * 100));
+
+      document.getElementById('avgScore').innerText = avg.toFixed(1);
+      document.getElementById('harmonyScore').innerText = harmony + '%';
+    }
+
+    function drawWheel() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxR = 230;
+      const stepR = maxR / 10;
+      const angleStep = (Math.PI * 2) / sectors.length;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Заполненные сектора
+      sectors.forEach((sec, i) => {
+        const startAngle = i * angleStep - Math.PI / 2;
+        const endAngle = startAngle + angleStep;
+        const r = sec.val * stepR;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(185, 71, 55, 0.78)' : 'rgba(200, 177, 140, 0.85)';
+        ctx.fill();
+      });
+
+      // Концентрические круги (шкала 1-10)
+      for (let level = 1; level <= 10; level++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, level * stepR, 0, Math.PI * 2);
+        ctx.strokeStyle = level === 10 ? '#292B2B' : 'rgba(41, 43, 43, 0.15)';
+        ctx.lineWidth = level === 10 ? 2 : 1;
+        ctx.stroke();
+      }
+
+      // Лучи и подписи секторов
+      sectors.forEach((sec, i) => {
+        const angle = i * angleStep - Math.PI / 2;
+        const midAngle = angle + angleStep / 2;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+        ctx.strokeStyle = 'rgba(41, 43, 43, 0.3)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Подписи снаружи
+        const labelR = maxR + 42;
+        const lx = cx + Math.cos(midAngle) * labelR;
+        const ly = cy + Math.sin(midAngle) * labelR;
+
+        ctx.fillStyle = '#292B2B';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sec.short, lx, ly - 9);
+
+        ctx.fillStyle = '#B94737';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(sec.val + '/10', lx, ly + 11);
+      });
+    }
+
+    function finishAudit() {
+      const payload = {
+        action: "audit_completed",
+        scores: sectors.map(s => ({ name: s.name, val: s.val })),
+        avg: document.getElementById('avgScore').innerText,
+        harmony: document.getElementById('harmonyScore').innerText
+      };
+
+      try {
+        tg.sendData(JSON.stringify(payload));
+      } catch (e) {
+        tg.close();
+      }
+    }
+
+    renderSliders();
+    drawWheel();
+    updateMetrics();
+  </script>
+</body>
+</html>
